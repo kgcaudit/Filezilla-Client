@@ -104,18 +104,22 @@ class TrashController(
      * note of where it came from so it can be put back. Runs on the write
      * thread the delete already switched to, and touches no UI state -- the
      * screen re-reads storage when it opens.
+     *
+     * Answers where the file now sits, so an undo can name exactly this one;
+     * null when there was no such file to move.
      */
-    fun stashLocal(path: String) {
+    fun stashLocal(path: String): String? {
         val src = java.io.File(FilePath.normalize(path))
-        if (!src.exists()) return
+        if (!src.exists()) return null
         val dir = trashDirFor(src.absolutePath).also { it.mkdirs() }
-        val name = Trash.stash(dir, src)
+        val stored = java.io.File(dir, Trash.stash(dir, src)).absolutePath
         preferences.addTrash(
-            java.io.File(dir, name).absolutePath,
+            stored,
             src.absolutePath,
             src.isDirectory,
             System.currentTimeMillis(),
         )
+        return stored
     }
 
     /** Re-reads the trash from storage, for when the screen opens; starts it unselected. */
@@ -156,7 +160,7 @@ class TrashController(
         val picked = selected()
         if (picked.isEmpty()) return
         guarded("Restoring the selected files") {
-            withContext(Dispatchers.IO) { picked.forEach(::restoreEntryBlocking) }
+            withContext(Dispatchers.IO) { picked.forEach { restoreEntryBlocking(it) } }
             entries = preferences.trash()
             exitSelection()
             relistLocalPanes()
@@ -206,6 +210,25 @@ class TrashController(
         }
     }
 
+    /**
+     * Takes back a delete: the files now at [trashPaths], and only those.
+     *
+     * [onFailed] hears how many would not go back. They are still in the
+     * trash, but the row the user expected has not reappeared, and an undo
+     * that quietly did nothing is worse than none.
+     */
+    fun undo(trashPaths: List<String>, onFailed: (Int) -> Unit) {
+        guarded("Undoing a delete") {
+            val stuck = withContext(Dispatchers.IO) {
+                val wanted = trashPaths.toSet()
+                preferences.trash().filter { it.trashPath in wanted }.count { !restoreEntryBlocking(it) }
+            }
+            entries = preferences.trash()
+            relistLocalPanes()
+            if (stuck > 0) onFailed(stuck)
+        }
+    }
+
     /** Erases one trashed file for good and drops it from the list. */
     fun deleteForever(entry: TrashEntry) {
         guarded("Erasing a file") {
@@ -221,9 +244,9 @@ class TrashController(
      * Moves one entry's file back, dropping the record only when it is actually
      * back -- or was already gone. A failed move (a full card, an unwritable
      * old folder) keeps the entry, so a row with no file, and a file no row
-     * names, never happen.
+     * names, never happen. Answers whether the entry is dealt with.
      */
-    private fun restoreEntryBlocking(entry: TrashEntry) {
+    private fun restoreEntryBlocking(entry: TrashEntry): Boolean {
         val stored = fileFor(entry)
         val done = if (!stored.exists()) {
             true
@@ -236,6 +259,7 @@ class TrashController(
             }.isSuccess
         }
         if (done) preferences.removeTrash(entry.trashPath)
+        return done
     }
 
     /** Erases one entry's file, keeping the record if the erase failed. */

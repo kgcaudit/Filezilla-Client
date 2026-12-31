@@ -1,6 +1,7 @@
 package org.filezilla.android.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +54,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -73,6 +75,7 @@ import org.filezilla.android.files.FilePath
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -246,6 +249,23 @@ fun BrowseScreen(
             }
         }
 
+        // Rows close up over a gap, and open for one put back, instead of
+        // jumping. Only while this is one folder in one order: moving to
+        // another folder, sorting or filtering replaces the list, and rows
+        // that happen to share a name would slide across the screen for no
+        // reason. Turned on a frame after the rows are in, so the first
+        // listing is simply there. The system's "remove animations" reaches
+        // these through Compose, and then the change is instant.
+        val order = Triple(state.path, options, state.filter)
+        var settledOn by remember { mutableStateOf<Any?>(null) }
+        LaunchedEffect(order, state.loading) {
+            if (!state.loading) {
+                withFrameNanos { }
+                settledOn = order
+            }
+        }
+        val settles = settledOn == order
+
         PullToRefreshBox(
             isRefreshing = refreshIndicatorShown(pulls, state.loading),
             onRefresh = {
@@ -302,17 +322,19 @@ fun BrowseScreen(
                     contentPadding = PaddingValues(8.dp),
                 ) {
                     items(rows, key = { it.name }) { entry ->
-                        GridTile(
-                            entry,
-                            entry.name in state.selection,
-                            state.selecting,
-                            isLocal = state.isLocal,
-                            folder = state.path,
-                            actions,
-                            site = state.site,
-                            thumbs = thumbs,
-                            highlighted = entry.name == flashing,
-                        )
+                        Box(if (settles) Modifier.animateItem(SettleFade, SettleMove, SettleFade) else Modifier) {
+                            GridTile(
+                                entry,
+                                entry.name in state.selection,
+                                state.selecting,
+                                isLocal = state.isLocal,
+                                folder = state.path,
+                                actions,
+                                site = state.site,
+                                thumbs = thumbs,
+                                highlighted = entry.name == flashing,
+                            )
+                        }
                     }
                 }
 
@@ -329,17 +351,19 @@ fun BrowseScreen(
                     contentPadding = PaddingValues(2.dp),
                 ) {
                     items(rows, key = { it.name }) { entry ->
-                        GalleryCell(
-                            entry = entry,
-                            selected = entry.name in state.selection,
-                            selecting = state.selecting,
-                            isLocal = state.isLocal,
-                            folder = state.path,
-                            actions = actions,
-                            site = state.site,
-                            thumbs = thumbs,
-                            highlighted = entry.name == flashing,
-                        )
+                        Box(if (settles) Modifier.animateItem(SettleFade, SettleMove, SettleFade) else Modifier) {
+                            GalleryCell(
+                                entry = entry,
+                                selected = entry.name in state.selection,
+                                selecting = state.selecting,
+                                isLocal = state.isLocal,
+                                folder = state.path,
+                                actions = actions,
+                                site = state.site,
+                                thumbs = thumbs,
+                                highlighted = entry.name == flashing,
+                            )
+                        }
                     }
                 }
 
@@ -367,28 +391,34 @@ fun BrowseScreen(
                         ),
                     ) {
                         items(rows, key = { it.name }) { entry ->
-                            EntryRow(
-                                entry = entry,
-                                selected = entry.name in state.selection,
-                                selecting = state.selecting,
-                                isLocal = state.isLocal,
-                                folder = state.path,
-                                // Compact draws the same row, tighter, with a
-                                // small thumbnail and the name alone.
-                                dense = options.viewMode == ViewMode.COMPACT,
-                                // Inside an archive the rows are read only: no
-                                // count from the phone (the path is inside the
-                                // archive, not on disk), no rename or delete,
-                                // no server fetch. A tap opens; that is all.
-                                readOnly = state.archive != null,
-                                actions = actions,
-                                onRename = { renaming = entry },
-                                onDelete = { deleting = entry },
-                                site = state.site,
-                                thumbs = thumbs,
-                                highlighted = entry.name == flashing,
-                            )
-                            HorizontalDivider()
+                            Column(if (settles) Modifier.animateItem(SettleFade, SettleMove, SettleFade) else Modifier) {
+                                EntryRow(
+                                    entry = entry,
+                                    selected = entry.name in state.selection,
+                                    selecting = state.selecting,
+                                    isLocal = state.isLocal,
+                                    folder = state.path,
+                                    // Compact draws the same row, tighter, with a
+                                    // small thumbnail and the name alone.
+                                    dense = options.viewMode == ViewMode.COMPACT,
+                                    // Inside an archive the rows are read only: no
+                                    // count from the phone (the path is inside the
+                                    // archive, not on disk), no rename or delete,
+                                    // no server fetch. A tap opens; that is all.
+                                    readOnly = state.archive != null,
+                                    actions = actions,
+                                    onRename = { renaming = entry },
+                                    // The phone's own files go to the trash and
+                                    // come back with one tap; a server's do not.
+                                    onDelete = {
+                                        if (state.isLocal) actions.onDelete(entry) else deleting = entry
+                                    },
+                                    site = state.site,
+                                    thumbs = thumbs,
+                                    highlighted = entry.name == flashing,
+                                )
+                                HorizontalDivider()
+                            }
                         }
                         // After the matches, where it reads as "and also"
                         // rather than as a second search box. Only while a
@@ -436,13 +466,12 @@ fun BrowseScreen(
     // Asked about, which it was not. Deleting a selection has always asked;
     // this one route -- a row's own menu -- went straight through, and since
     // a folder now takes everything inside it, one tap there could remove a
-    // tree. There is no undo on a server.
+    // tree. There is no undo on a server. On the phone there is, so there the
+    // row goes at once and the notice offers it back.
     deleting?.let { entry ->
         OloConfirmDialog(
             title = stringResource(R.string.confirm_delete_one, entry.name),
-            detail = stringResource(
-                if (state.isLocal) R.string.confirm_delete_detail_local else R.string.confirm_delete_detail,
-            ),
+            detail = stringResource(R.string.confirm_delete_detail),
             confirmLabel = stringResource(R.string.action_delete),
             onDismiss = { deleting = null },
             onConfirm = {
@@ -1299,3 +1328,7 @@ internal fun BulkRenameDialog(
         },
     )
 }
+
+/** The root's `move` curve and `medium` time (OLO-Design `tokens/motion.md`). */
+private val SettleMove = tween<IntOffset>(durationMillis = 250, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+private val SettleFade = tween<Float>(durationMillis = 200)

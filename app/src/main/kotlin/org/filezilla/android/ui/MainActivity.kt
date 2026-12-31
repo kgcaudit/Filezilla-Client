@@ -49,6 +49,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -68,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -182,6 +184,7 @@ private fun AppScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbars = remember { SnackbarHostState() }
+    val noticeHold = remember { NoticeHold() }
 
     // Saveable, so the activity being recreated -- a rotation, a theme switch,
     // the system reclaiming it in the background -- comes back on the same
@@ -505,7 +508,9 @@ private fun AppScreen(
         } else {
             ScaffoldDefaults.contentWindowInsets
         },
-        snackbarHost = { SnackbarHost(snackbars) },
+        snackbarHost = {
+            SnackbarHost(snackbars) { Snackbar(it, modifier = noticeHold.watch(Modifier)) }
+        },
         bottomBar = {
             // In the Scaffold's own bottom slot rather than at the foot of
             // the files screen. A snackbar is placed above the bottom bar and
@@ -1177,6 +1182,38 @@ private fun AppScreen(
         key(work.kind) {
             ServerWorkDialog(work, onStop = model::stopServerWork)
         }
+    }
+
+    // A delete on the phone, with its way back. Keyed on the deletion and left
+    // set until the notice is over: a second delete then replaces the first
+    // notice at once instead of queueing behind it, and the first files are
+    // still in the trash.
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(model.localDeletion) {
+        val deletion = model.localDeletion ?: return@LaunchedEffect
+        val count = deletion.names.size
+        val message = if (count == 1) {
+            context.getString(R.string.deleted_one, shortName(deletion.names.first()))
+        } else {
+            context.resources.getQuantityString(R.plurals.deleted_many, count, count)
+        }
+        // Longer for whoever has told the system they need longer.
+        val millis = accessibility?.calculateRecommendedTimeoutMillis(
+            UNDO_MILLIS,
+            containsIcons = false,
+            containsText = true,
+            containsControls = true,
+        ) ?: UNDO_MILLIS
+        noticeHold.release()
+        val undo = snackbars.showUndo(message, context.getString(R.string.action_undo), millis) { noticeHold.held }
+        if (undo) model.undoDeletion(deletion)
+        model.localDeletionShown(deletion)
+    }
+
+    LaunchedEffect(model.undoFailed) {
+        val count = model.undoFailed ?: return@LaunchedEffect
+        snackbars.showSnackbar(context.resources.getQuantityString(R.plurals.undo_failed, count, count))
+        model.undoFailedShown()
     }
 
     model.workOutcome?.let { outcome ->

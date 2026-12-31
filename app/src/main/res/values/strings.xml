@@ -323,8 +323,17 @@
     <string name="new_folder_title">New folder</string>
     <string name="new_file_title">New file</string>
     <string name="confirm_delete_detail">Folders go with everything in them. This cannot be undone.</string>
-    <string name="confirm_delete_detail_local">Folders go with everything in them. Deleted files move to the trash, where you can restore them.</string>
     <string name="confirm_delete_one">Delete \u0022%1$s\u0022?</string>
+    <string name="deleted_one">Deleted \u0022%1$s\u0022</string>
+    <plurals name="deleted_many">
+        <item quantity="one">Deleted %d item</item>
+        <item quantity="other">Deleted %d items</item>
+    </plurals>
+    <plurals name="undo_failed">
+        <item quantity="one">Could not restore %d item. It is still in the trash.</item>
+        <item quantity="other">Could not restore %d items. They are still in the trash.</item>
+    </plurals>
+    <string name="action_undo">Undo</string>
     <string name="paste_no_server_copy">FTP cannot copy within one server. Cut instead, or paste into My files.</string>
     <string name="paste_move_here">Move %1$d item(s) here</string>
     <string name="download_needs_local_pane">Downloads go to the other pane. Point it at a folder on this phone.</string>

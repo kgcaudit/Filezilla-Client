@@ -18,6 +18,29 @@ marks the build a feature first shipped in.
 
 ---
 
+## 0.1.353 — 휴대폰 파일은 바로 삭제하고 실행 취소 · Delete at once, with Undo
+
+**한국어**
+- **휴대폰의 파일을 지울 때 더는 묻지 않습니다.** 바로 휴지통으로 옮기고,
+  아래에 뜨는 알림의 "실행 취소"를 5초 안에 누르면 제자리로 돌아옵니다.
+  여러 개를 지워도 한 번에 되돌립니다. 알림을 누르고 있는 동안에는 시간이
+  멈춥니다.
+- **서버의 파일은 지금처럼 먼저 묻습니다.** 서버에는 휴지통이 없어 되돌릴 수
+  없기 때문입니다.
+- 지운 줄이 빠지면 목록이 부드럽게 좁혀집니다. 시스템에서 애니메이션을 껐으면
+  바로 바뀝니다.
+
+**English**
+- **Deleting files on the phone no longer asks first.** They move to the trash
+  at once, and "Undo" in the notice puts them back within five seconds --
+  several files with one tap. The time stands still while you hold the notice.
+- **Files on a server are still asked about first**, because a server has no
+  trash and there is no way back.
+- The list closes up smoothly over a deleted row, or instantly when the system
+  has animations turned off.
+
+---
+
 ## 0.1.85 — 서버 탐색 속도 개선 · Faster server browsing
 
 **한국어**

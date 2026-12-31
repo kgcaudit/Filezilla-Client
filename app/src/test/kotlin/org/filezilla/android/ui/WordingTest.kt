@@ -112,9 +112,7 @@ class WordingTest {
         // three questions the panes and the old browser both ask.
         val allowed = listOf(
             "action_cancel", "action_delete", "confirm_delete_detail",
-            // Same warning, said on the panes and on the old browser, for a
-            // delete that lands in the trash rather than erasing outright.
-            "confirm_delete_detail_local", "filter_clear",
+            "filter_clear",
             // The way out of a full-screen viewer, read on the back arrow of the
             // text reader and the image reader and on the reader's end card:
             // one "close" for the one thing it does, wherever it is shown.

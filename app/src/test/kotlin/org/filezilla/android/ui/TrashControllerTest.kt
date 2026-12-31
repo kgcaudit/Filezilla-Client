@@ -124,6 +124,63 @@ class TrashControllerTest {
     }
 
     @Test
+    fun `an undo brings back that delete and leaves the older one in the trash`() {
+        val controller = controller()
+        // Same name twice, so an undo that went by name would take the wrong one.
+        val older = fileIn("a", "same.txt", "older")
+        val newer = fileIn("b", "same.txt", "newer")
+        controller.stashLocal(older.absolutePath)
+        val stored = controller.stashLocal(newer.absolutePath)!!
+        var stuck = 0
+
+        controller.undo(listOf(stored)) { stuck = it }
+        scope.drain()
+
+        assertEquals("newer", newer.readText())
+        assertFalse("the older delete stays deleted", older.exists())
+        assertEquals(listOf(older.absolutePath), prefs.trash().map { it.originalPath })
+        assertEquals(0, stuck)
+    }
+
+    @Test
+    fun `an undo never writes over a file that took the name meanwhile`() {
+        val controller = controller()
+        val src = fileIn("home", "doc.txt", "deleted")
+        val stored = controller.stashLocal(src.absolutePath)!!
+        src.writeText("new")
+
+        controller.undo(listOf(stored)) {}
+        scope.drain()
+
+        assertEquals("new", src.readText())
+        assertEquals(setOf("new", "deleted"), src.parentFile!!.listFiles()!!.map { it.readText() }.toSet())
+    }
+
+    @Test
+    fun `an undo that cannot put a file back says so and keeps it in the trash`() {
+        val controller = controller()
+        val src = fileIn("home", "doc.txt", "content")
+        val stored = controller.stashLocal(src.absolutePath)!!
+        // A file where the folder was: the folder cannot be made again.
+        src.parentFile!!.deleteRecursively()
+        src.parentFile!!.writeText("in the way")
+        var stuck = 0
+
+        controller.undo(listOf(stored)) { stuck = it }
+        scope.drain()
+
+        assertEquals(1, stuck)
+        assertEquals(1, prefs.trash().size)
+        assertTrue(File(stored).exists())
+    }
+
+    @Test
+    fun `stashing a file that is not there offers nothing to undo`() {
+        assertEquals(null, controller().stashLocal("/no/such/file.txt"))
+        assertTrue(prefs.trash().isEmpty())
+    }
+
+    @Test
     fun `two deleted files of one name both survive`() {
         val controller = controller()
         controller.stashLocal(fileIn("a", "same.txt", "A").absolutePath)

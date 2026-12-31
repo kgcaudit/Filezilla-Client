@@ -258,7 +258,11 @@ fun FilePanes(
                     onJoin = joinFirst?.let { first -> { model.joinParts(active, first) } },
                     onCut = { model.cutSelection(active) },
                     onCopy = { model.copySelection(active) },
-                    onDelete = { confirmingDelete = true },
+                    // The phone's own files go to the trash with an undo, so
+                    // only a server -- which has no trash -- is asked about.
+                    onDelete = {
+                        if (state.isLocal) model.deleteSelectionIn(active) else confirmingDelete = true
+                    },
                     onRename = { if (state.selection.size == 1) renaming = true else bulkRenaming = true },
                     onClear = model::clearSelection,
                     onDownload = if (state.site != null) onDownloadSelected else null,
@@ -419,7 +423,6 @@ fun FilePanes(
     if (confirmingDelete) {
         ConfirmDelete(
             count = state.selection.size,
-            isLocal = state.isLocal,
             onDismiss = { confirmingDelete = false },
             onConfirm = {
                 model.deleteSelectionIn(active)
@@ -430,19 +433,15 @@ fun FilePanes(
 }
 
 /**
- * Deleting takes folders with everything in them, so it is asked about first.
- *
- * A file on the phone goes to the trash and can be put back, so the warning
- * says so; a file on a server has no trash to fall into and is gone for good,
- * so there it keeps the sterner "cannot be undone".
+ * Deleting from a server takes folders with everything in them and there is no
+ * trash to fall into, so it is asked about first. The phone's own files are
+ * not: they go to the trash, and the notice that follows takes it back.
  */
 @Composable
-private fun ConfirmDelete(count: Int, isLocal: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun ConfirmDelete(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     OloConfirmDialog(
         title = pluralStringResource(R.plurals.confirm_delete_selected, count, count),
-        detail = stringResource(
-            if (isLocal) R.string.confirm_delete_detail_local else R.string.confirm_delete_detail,
-        ),
+        detail = stringResource(R.string.confirm_delete_detail),
         confirmLabel = stringResource(R.string.action_delete),
         onDismiss = onDismiss,
         onConfirm = onConfirm,

@@ -320,8 +320,15 @@
     <string name="new_folder_title">새 폴더</string>
     <string name="new_file_title">새 파일</string>
     <string name="confirm_delete_detail">폴더는 안의 내용까지 삭제되며, 되돌릴 수 없습니다.</string>
-    <string name="confirm_delete_detail_local">폴더는 안의 내용까지 삭제됩니다. 삭제한 파일은 휴지통에서 복원할 수 있습니다.</string>
     <string name="confirm_delete_one">\u0022%1$s\u0022을(를) 삭제할까요?</string>
+    <string name="deleted_one">\u0022%1$s\u0022을(를) 삭제했습니다</string>
+    <plurals name="deleted_many">
+        <item quantity="other">%d개 항목을 삭제했습니다</item>
+    </plurals>
+    <plurals name="undo_failed">
+        <item quantity="other">%d개 항목을 되돌리지 못했습니다. 휴지통에 남아 있습니다.</item>
+    </plurals>
+    <string name="action_undo">실행 취소</string>
     <string name="paste_no_server_copy">같은 서버 안 복사는 안 됩니다. 잘라내거나 내 파일로 붙여넣으세요.</string>
     <string name="paste_move_here">%1$d개를 여기로 옮기기</string>
     <string name="download_needs_local_pane">반대쪽 창을 휴대폰 폴더로 지정하세요.</string>

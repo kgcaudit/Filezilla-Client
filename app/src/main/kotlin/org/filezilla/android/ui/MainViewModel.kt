@@ -1746,8 +1746,49 @@ class MainViewModel @JvmOverloads constructor(
         val names = pane(id).selection.toList()
         if (names.isEmpty()) return
         update(id) { it.copy(selection = emptySet(), selecting = false) }
-        writeThen(id) {
-            for (name in names) trash.stashLocal(FilePath.child(pane(id).path, name))
+        stash(id, names)
+    }
+
+    /** What was just deleted from the phone, until its notice has been shown. */
+    var localDeletion by mutableStateOf<LocalDeletion?>(null)
+        private set
+
+    /** Forgets [shown], unless a newer delete has already taken its place. */
+    fun localDeletionShown(shown: LocalDeletion) {
+        if (localDeletion === shown) localDeletion = null
+    }
+
+    /** How many files an undo could not put back, until that has been said. */
+    var undoFailed by mutableStateOf<Int?>(null)
+        private set
+
+    fun undoFailedShown() {
+        undoFailed = null
+    }
+
+    fun undoDeletion(deletion: LocalDeletion) = trash.undo(deletion.trashPaths) { undoFailed = it }
+
+    /**
+     * Moves [names] from the phone pane [id] to the trash, and offers them back.
+     *
+     * Not asked about first, because it can be taken back -- see
+     * [LocalDeletion]. What did move is offered even when a later one failed:
+     * those files are gone from the folder just the same.
+     */
+    private fun stash(id: PaneId, names: List<String>) {
+        val folder = pane(id).path
+        val gone = mutableListOf<Pair<String, String>>()
+        writeThen(
+            id,
+            onDone = {
+                if (gone.isNotEmpty()) {
+                    localDeletion = LocalDeletion(gone.map { it.first }, gone.map { it.second })
+                }
+            },
+        ) {
+            for (name in names) {
+                trash.stashLocal(FilePath.child(folder, name))?.let { gone += name to it }
+            }
         }
     }
 
@@ -1758,7 +1799,7 @@ class MainViewModel @JvmOverloads constructor(
      * changed something, and a screen showing what was there before the
      * attempt is the one that misleads.
      */
-    private fun writeThen(id: PaneId, block: () -> Unit) {
+    private fun writeThen(id: PaneId, onDone: () -> Unit = {}, block: () -> Unit) {
         update(id) { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             val failure = withContext(io) { runCatching(block).exceptionOrNull() }
@@ -1767,6 +1808,7 @@ class MainViewModel @JvmOverloads constructor(
             // erased it a moment later.
             listLocal(id, pane(id).path)
             failure?.let { error -> update(id) { it.copy(error = describeLocalFailure(error)) } }
+            onDone()
         }
     }
 
@@ -5566,7 +5608,7 @@ class MainViewModel @JvmOverloads constructor(
     fun delete(entry: DirectoryEntry) {
         val id = activePane
         if (pane(id).isLocal) {
-            writeThen(id) { trash.stashLocal(FilePath.child(pane(id).path, entry.name)) }
+            stash(id, listOf(entry.name))
             return
         }
         removeRemotely(id, listOf(entry))
